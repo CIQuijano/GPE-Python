@@ -39,30 +39,43 @@ def lanczos(zeta, nu, K):
         h = h_new / gamma                        # h_{i+1}
     return alpha, beta
 
+def recurrence_coefficients(density, K, L, nd):
+    zeta, nu = discretize(density, L, nd)
+    alpha, beta = lanczos(zeta, nu, K)
+    zeta_fine, nu_fine = discretize(density, 1.25 * L, int(1.25 * nd))
+    alpha_fine, beta_fine = lanczos(zeta_fine, nu_fine, K)
+    error_alpha = np.max(np.abs(alpha - alpha_fine))
+    error_beta = np.max(np.abs(beta - beta_fine) / beta_fine)
+    return alpha, beta, max(error_alpha, error_beta)
+
 if __name__ == "__main__":
-    # Check with the Hermite weight: w^2 = exp(-x^2) has beta_k = k/2, beta_0 = sqrt(pi);
-    # w^4 = exp(-2 x^2) has beta_k = k/4, beta_0 = sqrt(pi/2).
     from s03_weights import hermite_weight
 
-    w, V_w, E_w = hermite_weight(1.0)
-    K, L, nd = 40, 12.0, 400
+    w, V_w, E_w = hermite_weight(kappa=1.0)
+
+    def w2(x):
+        return w(x)**2
+
+    def w4(x):
+        return w(x)**4
+
+    K = 40
+    nd = 400
     k = np.arange(K)
 
-    alpha, beta = lanczos(*discretize(lambda x: w(x)**2, L, nd), K)
-    exact = k / 2.0
-    exact[0] = np.sqrt(np.pi)
-    print(f"w^2: max |alpha| = {np.max(np.abs(alpha)):.1e}, max|beta - exact| = {np.max(np.abs(beta - exact)):.1e}")
+    exact_w2 = k / 2.0
+    exact_w2[0] = np.sqrt(np.pi)
+    exact_w4 = k / 4.0
+    exact_w4[0] = np.sqrt(np.pi / 2)
 
-    alpha, beta = lanczos(*discretize(lambda x: w(x)**4, L, nd), K)
-    exact = k / 4.0
-    exact[0] = np.sqrt(np.pi / 2)
+    for L in (12.0, 8.0):
+        alpha, beta, certified = recurrence_coefficients(w2, K, L, nd)
+        true_error = np.max(np.abs(beta - exact_w2) / exact_w2)
+        print(f"L = {L}, w^2: certified {certified:.1e}, true {true_error:.1e}")
 
-    alpha, beta = lanczos(*discretize(lambda x: w(x)**4, L, nd), K)
-    exact = k / 4.0
-    exact[0] = np.sqrt(np.pi / 2)
-    print(f"w^4: max|alpha| = {np.max(np.abs(alpha)):.1e}, max |beta - exact| = {np.max(np.abs(beta - exact)):.1e}")
-
-
+        alpha, beta, certified = recurrence_coefficients(w4, K, L, nd)
+        true_error = np.max(np.abs(beta - exact_w4) / exact_w4)
+        print(f"L = {L}, w^4: certified {certified:.1e}, true {true_error:.1e}")
 
 
 
