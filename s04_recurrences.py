@@ -40,15 +40,27 @@ def lanczos(zeta, nu, K):
     return alpha, beta
 
 def recurrence_coefficients(density, K, L, nd):
+    """Certified recurrence coefficients of the measure density(x) dx.
+
+    The measure is discretized on [-L, L] with nd Gauss-Legendre points,
+    and the Lanczos algorithm gives K coefficients. The computation is
+    repeated on a wider and finer grid (1.25 L, 1.25 nd). The largest
+    difference between the two results estimates the error.
+
+    Returns alpha, beta and the error estimate.
+    """
     zeta, nu = discretize(density, L, nd)
     alpha, beta = lanczos(zeta, nu, K)
     zeta_fine, nu_fine = discretize(density, 1.25 * L, int(1.25 * nd))
     alpha_fine, beta_fine = lanczos(zeta_fine, nu_fine, K)
-    error_alpha = np.max(np.abs(alpha - alpha_fine))
-    error_beta = np.max(np.abs(beta - beta_fine) / beta_fine)
+    error_alpha = np.max(np.abs(alpha - alpha_fine))                    # Absolute difference 
+    error_beta = np.max(np.abs(beta - beta_fine) / beta_fine)           # relative difference 
     return alpha, beta, max(error_alpha, error_beta)
 
 if __name__ == "__main__":
+    # Check with the Hermite weight, whose coefficients are known exactly:
+    #   w^2 = exp(-x^2):    beta_0 = sqrt(pi),    beta_k = k/2
+    #   w^4 = exp(-2 x^2):  beta_0 = sqrt(pi/2),  beta_k = k/4
     from s03_weights import hermite_weight
 
     w, V_w, E_w = hermite_weight(kappa=1.0)
@@ -68,6 +80,8 @@ if __name__ == "__main__":
     exact_w4 = k / 4.0
     exact_w4[0] = np.sqrt(np.pi / 2)
 
+    # L = 12 is wide enough. L = 8 cuts off part of w^2 that the
+    # high-degree polynomials still see; the certification must detect it.
     for L in (12.0, 8.0):
         alpha, beta, certified = recurrence_coefficients(w2, K, L, nd)
         true_error = np.max(np.abs(beta - exact_w2) / exact_w2)
@@ -76,6 +90,4 @@ if __name__ == "__main__":
         alpha, beta, certified = recurrence_coefficients(w4, K, L, nd)
         true_error = np.max(np.abs(beta - exact_w4) / exact_w4)
         print(f"L = {L}, w^4: certified {certified:.1e}, true {true_error:.1e}")
-
-
 
