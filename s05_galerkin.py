@@ -7,14 +7,10 @@ from s02_polynomials import evaluate
 from s01_quadrature import gauss_rule
 
 def hamiltonian(alpha, beta, N, Nq, kappa, E_w, residual): 
-    """Computed Galerkin matrix
-        H~_kl = E_w delta_kl + kappa Q_G[p_k' p_l'] + Q_G[(V - V_w) p_k p_l].
+    """Galerkin matrix H (N x N), computed with the Gauss rule of Nq nodes.
 
-    alpha, beta : recurrence coefficients of the measure w^2 dx (at least Nq of each).
-    N           : basis size (p_0, ..., p_{N-1}).
-    Nq          : number of Gauss nodes of the rule Q_G.
-    kappa, E_w  : kinetic coefficient and auxiliary energy of the weight.
-    residual    : function x -> V(x) - V_w(x).
+    H_kl = E_w delta_kl + kappa Q_G[p_k' p_l'] + Q_G[(V - V_w) p_k p_l],
+    where residual(x) = V(x) - V_w(x).
     """
     x, sigma = gauss_rule(alpha[:Nq], beta[:Nq])                # rule Q_G: nodes x_i, weights sigma_i 
     P, dP = evaluate(alpha, beta, x, N)                         # P[i, k] = p_k(x_i), dP[i, k] = p_k'(x_i)
@@ -24,3 +20,27 @@ def hamiltonian(alpha, beta, N, Nq, kappa, E_w, residual):
 
     H = E_w * np.eye(N) + kappa * kinetic + potential 
     return 0.5 * (H + H.T)                                      # remove rounding asymmetry
+
+
+if __name__ == "__main__":
+    # Exact recurrence coefficients of w^2 = exp(-x^2).
+    N = 4
+    Nq = N + 2
+
+    k = np.arange(Nq)
+    alpha = np.zeros(Nq)                                    # alpha_k = 0 (even weight)
+    beta = k / 2.0                                          # beta_k = k/2 
+    beta[0] = np.sqrt(np.pi)                                # beta_0 = total mass
+
+    np.set_printoptions(precision=3, suppress=True)
+
+    # Check 1: harmonic oscillator, V - V_w = 0.
+    def zero(x):
+        return np.zeros_like(x)                             # one zero per node
+
+    # Check 2: double well V = x^4 - 5x^2, residual x^4 - 6x^2.
+    def double_well_residual(x):
+        return x**4 - 6 * x**2
+    
+    print(hamiltonian(alpha, beta, N, Nq, 1.0, 1.0, zero))                      # Expected: diag(1, 3, 5, 7).
+    print(hamiltonian(alpha, beta, N, Nq, 1.0, 1.0, double_well_residual))      # Expected H_00 = 1 + 3/4 - 6/2 = -1.25.
