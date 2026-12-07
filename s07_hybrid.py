@@ -3,6 +3,7 @@
 
 import numpy as np
 from scipy.linalg import eigh
+from scipy.integrate import solve_ivp
 from s02_polynomials import evaluate
 
 def hermite_functions(x, n):
@@ -38,10 +39,42 @@ def core(kappa, a0, a2, a4, M):
         c = -c                                              # sign fixed by c_0 > 0
     return energies[0], c
 
+def tail(kappa, V, dV, E, x_match, x_outer):
+    """Decaying solution of -kappa phi'' + V phi = E phi on [x_match, x_outer].
+
+    Integrated inward from x_outer, where the WKB form gives
+    phi = 1,  phi'/phi = -p - V'/(4 kappa p^2),  p = sqrt((V - E)/kappa).
+    Returns a function x -> (phi(x), phi'(x)).
+    """
+    p = np.sqrt((V(x_outer) - E) / kappa)                   # local momentum at x_outer
+    start = [1.0, -p - dV(x_outer) / (4 * kappa * p**2)]    # WKB initial condition
+
+    def rhs(x, y):
+        return [y[1], (V(x) - E) / kappa * y[0]]            # phi' = y1,  phi'' = (V - E) phi / kappa
+
+    solution = solve_ivp(rhs, (x_outer, x_match), start, method="DOP853",
+                         rtol=1e-13, atol=1e-300, dense_output=True)   # inward: x decreases
+    return solution.sol
+
 if __name__ == "__main__":
-    # Double well V = x^4 - 5x^2 (kappa = 1): E_core must decrease to E_0 from above.
+    # Double well V = x^4 - 5x^2 (kappa = 1).
+    def V(x):
+        return x**4 - 5 * x**2
+
+    def dV(x):
+        return 4 * x**3 - 10 * x
+
     E0 = -3.4101427612398295                                # Fernandez and Garcia (2014)
 
+    # Check 1: E_core must decrease to E_0 from above.
     for M in (5, 15, 30):
         E_core, c = core(1.0, 0.0, -5.0, 1.0, M)
         print(f"M = {M:2d}: E_core - E_0 = {E_core - E0:.1e}")         # Expected: positive, decreasing.
+
+    # Check 2: inward integration forgets the starting point.
+    x_match = 3.5
+    phi_7 = tail(1.0, V, dV, E_core, x_match, 7.0)
+    phi_8 = tail(1.0, V, dV, E_core, x_match, 8.0)
+    log_7 = phi_7(x_match)[1] / phi_7(x_match)[0]           # phi'/phi at x_match, start at 7
+    log_8 = phi_8(x_match)[1] / phi_8(x_match)[0]           # phi'/phi at x_match, start at 8
+    print(f"phi'/phi at x_match: {log_7:.15f}, {log_8:.15f}")             # Expected: equal.
